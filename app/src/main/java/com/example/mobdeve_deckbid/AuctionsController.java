@@ -151,6 +151,10 @@ public class AuctionsController {
         long now = System.currentTimeMillis();
         for (AuctionItem a : auctions) {
             if (!matches(a)) continue;
+            if (status == 0 && a.mySale(now)) {
+                if (a.pendingTransfer(now)) owned.add(a);
+                continue;
+            }
             if (a.isOwned()) { if (status == 0) owned.add(a); continue; }
             if (a.isPending(now)) continue;
             if (status == 0 && !a.isActive(now)) continue;
@@ -166,7 +170,9 @@ public class AuctionsController {
         });
         for (AuctionItem a : owned) {
             View row = activity.getLayoutInflater().inflate(R.layout.item_auction_row, mine, false);
-            bindCard(row, a); mine.addView(row);
+            bindCard(row, a);
+            if (a.mySale(now)) row.setOnClickListener(v -> TransactionActivity.open(activity, a.id));
+            mine.addView(row);
         }
         TextView ownTitle = activity.findViewById(R.id.my_auctions_title);
         ownTitle.setText("My Auctions · " + owned.size());
@@ -229,6 +235,7 @@ public class AuctionsController {
         int saved = 0, won = 0;
         long now = System.currentTimeMillis();
         ActiveAuctions active = new ActiveAuctions(auctions, now);
+        activity.updateSaleBanner(auctions);
         for (AuctionItem a : auctions) {
             if (a.saved) saved++;
             if (a.endsAt <= now && a.isLeading()) won++;

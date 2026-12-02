@@ -39,8 +39,11 @@ public class CardDetailsActivity extends Activity {
         findViewById(R.id.back_button).setOnClickListener(v -> finish());
         findViewById(R.id.card_auction_button).setOnClickListener(v -> {
             if (card == null) return;
-            Intent intent = new Intent(this, CreateAuctionActivity.class);
-            intent.putExtra("card_id", card.id); startActivity(intent);
+            if (listing != null && listing.pendingTransfer(System.currentTimeMillis())) {
+                TransactionActivity.open(this, listing.id);
+            } else {
+                startActivity(new Intent(this, CreateAuctionActivity.class).putExtra("card_id", card.id));
+            }
         });
         findViewById(R.id.card_auction_button).setEnabled(false);
     }
@@ -51,6 +54,10 @@ public class CardDetailsActivity extends Activity {
         cardListener = FirebaseFirestore.getInstance().collection("users").document(uid).collection("binder").document(id)
                 .addSnapshotListener((doc, error) -> {
                     if (isFinishing() || isDestroyed() || !uid.equals(AccountStore.uid())) return;
+                    if (error == null && doc != null && !doc.exists() && card != null) {
+                        finish();
+                        return;
+                    }
                     if (error != null || doc == null || !doc.exists()) {
                         android.widget.Toast.makeText(this, "Could not load this card.", android.widget.Toast.LENGTH_LONG).show(); finish(); return;
                     }
@@ -86,11 +93,14 @@ public class CardDetailsActivity extends Activity {
         listing = AuctionStore.find(this, card.auctionId);
         refreshAt = AuctionStore.nextCatalogOpening(card.game);
         if (listing != null && listing.endsAt > now) refreshAt = Math.min(refreshAt, listing.endsAt);
-        boolean available = listing == null || (listing.endsAt <= now && listing.history.isEmpty());
-        ((ImageView) findViewById(R.id.detail_image)).setAlpha(listing != null && listing.isPending(now) ? 0.55f : 1f);
+        boolean pending = listing != null && listing.pendingTransfer(now);
+        boolean available = listing == null ? card.auctionId.isEmpty() || AuctionStore.listingsSynced()
+                : listing.endsAt <= now && listing.history.isEmpty();
+        ((ImageView) findViewById(R.id.detail_image)).setAlpha(pending || (listing != null && listing.isPending(now)) ? 0.55f : 1f);
         Button button = findViewById(R.id.card_auction_button);
-        button.setEnabled(available);
-        button.setVisibility(available ? View.VISIBLE : View.GONE);
+        button.setText(pending ? "View transaction" : "Auction Card");
+        button.setEnabled(available || pending);
+        button.setVisibility(available || pending ? View.VISIBLE : View.GONE);
         TextView status = findViewById(R.id.card_auction_status);
         String label = BinderStore.status(listing, now);
         status.setText(label);

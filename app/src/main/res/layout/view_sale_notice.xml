@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/home_sale_notice" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:layout_gravity="top|center_horizontal" android:layout_marginStart="12dp" android:layout_marginEnd="12dp"
+    android:layout_marginTop="8dp" android:gravity="center_vertical" android:orientation="horizontal"
+    android:background="@drawable/sale_notice_background" android:elevation="8dp" android:minHeight="64dp"
+    android:visibility="gone" android:clickable="true">
+    <LinearLayout android:id="@+id/notice_open" android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:minHeight="64dp" android:paddingStart="14dp" android:paddingEnd="4dp"
+        android:paddingTop="10dp" android:paddingBottom="10dp" android:gravity="center_vertical"
+        android:orientation="horizontal" android:focusable="true" android:clickable="true"
+        android:foreground="?android:attr/selectableItemBackground">
+        <ImageView android:layout_width="36dp" android:layout_height="36dp" android:padding="8dp"
+            android:background="@drawable/sale_notice_icon_background" android:src="@drawable/ic_sale_notice"
+            android:importantForAccessibility="no"/>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="12dp" android:orientation="vertical">
+            <TextView android:id="@+id/notice_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textSize="15sp" android:textColor="#F4F7FA" android:fontFamily="sans-serif-medium"
+                android:maxLines="2" android:ellipsize="end"/>
+            <TextView android:id="@+id/notice_detail" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:textSize="13sp" android:textColor="#C2D0DF"
+                android:maxLines="2" android:ellipsize="end"/>
+        </LinearLayout>
+    </LinearLayout>
+    <ImageButton android:id="@+id/notice_dismiss" android:layout_width="48dp" android:layout_height="48dp"
+        android:padding="15dp" android:src="@drawable/ic_notice_close" android:contentDescription="Dismiss notification"
+        android:background="?android:attr/selectableItemBackgroundBorderless"/>
+</LinearLayout>

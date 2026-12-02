@@ -23,9 +23,10 @@ public class AuctionStore {
     private static final HashSet<String> bidding = new HashSet<>();
     private static final Map<String, String> attempted = new HashMap<>();
     private static String owner;
+    private static boolean listingsSynced;
     public static final long MAX_DURATION = 7L * 24 * 60 * 60 * 1000;
     public static void reset() {
-        auctions.clear(); preferences.clear(); bidding.clear(); attempted.clear(); owner = null;
+        auctions.clear(); preferences.clear(); bidding.clear(); attempted.clear(); owner = null; listingsSynced = false;
     }
     private static void checkOwner() {
         if (!java.util.Objects.equals(owner, AccountStore.uid())) { reset(); owner = AccountStore.uid(); }
@@ -41,6 +42,7 @@ public class AuctionStore {
         for (AuctionItem a : auctions) if (a.isOwned() || !a.isPending(now)) result.add(a);
         return result;
     }
+    static boolean listingsSynced() { checkOwner(); return listingsSynced; }
     public static AuctionItem find(Context context, String id) {
         for (AuctionItem a : load(context)) if (a.id.equals(id)) return a;
         return null;
@@ -152,6 +154,7 @@ public class AuctionStore {
             if (!uid.equals(AccountStore.uid()) || activity.isFinishing() || activity.isDestroyed()) return;
             if (error != null) { showError(activity, error); return; }
             checkOwner();
+            listingsSynced = snapshot != null && !snapshot.getMetadata().isFromCache();
             auctions.clear();
             if (snapshot != null) for (DocumentSnapshot doc : snapshot.getDocuments()) {
                 AuctionItem a = read(activity, doc);
@@ -321,7 +324,7 @@ public class AuctionStore {
         String value = doc.getString(field);
         return value == null ? "" : value;
     }
-    private static AuctionItem read(Context context, DocumentSnapshot doc) {
+    static AuctionItem read(Context context, DocumentSnapshot doc) {
         if (!doc.exists() || number(doc.get("version")) != 2 || text(doc, "ownerUid").isEmpty()) return null;
         AuctionItem a = new AuctionItem();
         a.id = doc.getId();
@@ -332,6 +335,9 @@ public class AuctionStore {
         a.catalogId = text(doc, "catalogId"); a.notes = text(doc, "notes");
         a.startingBid = number(doc.get("starting")); a.increment = number(doc.get("increment"));
         a.currentBid = number(doc.get("current")); a.startsAt = number(doc.get("start")); a.endsAt = number(doc.get("end"));
+        if (doc.contains("salePhase")) a.salePhase = text(doc, "salePhase");
+        com.google.firebase.Timestamp shipped = doc.getTimestamp("shippedAt");
+        if (shipped != null) a.shippedAt = shipped.toDate().getTime();
         Object raw = doc.get("history");
         if (raw instanceof List<?>) for (Object entry : (List<?>) raw) {
             if (!(entry instanceof Map<?, ?>)) continue;
@@ -379,6 +385,7 @@ public class AuctionStore {
 
     public static String timeLeft(AuctionItem a) {
         long now = System.currentTimeMillis();
+        if (a.mySale(now)) return a.saleStatus();
         boolean pending = a.isPending(now);
         long remaining = (pending ? a.startsAt : a.endsAt) - now;
         if (remaining <= 0) return "Ended";

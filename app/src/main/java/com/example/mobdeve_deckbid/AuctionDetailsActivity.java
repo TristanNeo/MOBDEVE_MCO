@@ -39,6 +39,7 @@ public class AuctionDetailsActivity extends Activity {
         setContentView(R.layout.activity_auction_details);
         auctionId = getIntent().getStringExtra("auction_id");
         if (AccountStore.uid() == null || auctionId == null) { finish(); return; }
+        findViewById(R.id.open_transaction).setOnClickListener(v -> TransactionActivity.open(this, auctionId));
         auction = AuctionStore.find(this, auctionId);
         findViewById(R.id.auction_back).setOnClickListener(v -> finish());
         findViewById(R.id.auction_save).setOnClickListener(v -> {
@@ -155,6 +156,10 @@ public class AuctionDetailsActivity extends Activity {
         auto.setAlpha(auto.isEnabled() ? 1f : 0.5f);
         findViewById(R.id.auction_save).setEnabled(!busy);
         auto.setText(auction.autoBidMax > 0 ? "Edit Auto-Bid" : "Auto-Bid");
+        boolean mySale = auction.mySale(System.currentTimeMillis());
+        findViewById(R.id.auction_bid_buttons).setVisibility(mySale ? View.GONE : View.VISIBLE);
+        findViewById(R.id.open_transaction).setVisibility(mySale ? View.VISIBLE : View.GONE);
+        if (mySale) findViewById(R.id.detail_auction_status).setVisibility(View.GONE);
     }
 
     private void bidDialog(boolean automatic) {

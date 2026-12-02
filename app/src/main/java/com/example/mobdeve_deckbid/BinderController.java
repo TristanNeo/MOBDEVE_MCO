@@ -17,9 +17,14 @@ public class BinderController {
     private final GridLayout grid;
     private final EditText search;
     private ArrayList<BinderStore.Card> cards;
+    private long nextSaleAt = Long.MAX_VALUE;
+    private final android.graphics.ColorMatrixColorFilter gray;
 
     public BinderController(Activity activity) {
         this.activity = activity;
+        android.graphics.ColorMatrix colors = new android.graphics.ColorMatrix();
+        colors.setSaturation(0);
+        gray = new android.graphics.ColorMatrixColorFilter(colors);
         grid = activity.findViewById(R.id.binder_grid);
         search = activity.findViewById(R.id.binder_search);
         grid.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -42,6 +47,15 @@ public class BinderController {
     private void render() {
         if (cards == null) return;
         grid.removeAllViews();
+        long now = System.currentTimeMillis();
+        nextSaleAt = Long.MAX_VALUE;
+        java.util.Set<String> pending = new java.util.HashSet<>();
+        for (AuctionItem listing : AuctionStore.load(activity)) {
+            if (!listing.isOwned() || listing.history.isEmpty()) continue;
+            if (listing.pendingTransfer(now)) pending.add(listing.id);
+            else if (listing.endsAt > now) nextSaleAt = Math.min(nextSaleAt, listing.endsAt);
+        }
+        cards.sort((left, right) -> Boolean.compare(pending.contains(right.auctionId), pending.contains(left.auctionId)));
         String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
         int count = 0;
         for (BinderStore.Card card : cards) {
@@ -110,17 +124,20 @@ public class BinderController {
     }
 
     public void updateStatuses() {
+        long now = System.currentTimeMillis();
+        if (now >= nextSaleAt) { render(); return; }
         for (int i = 0; i < grid.getChildCount(); i++) {
             View tile = grid.getChildAt(i);
             BinderStore.Card card = (BinderStore.Card) tile.getTag();
             if (card == null) continue;
             TextView status = tile.findViewById(R.id.binder_auction_status);
             AuctionItem listing = AuctionStore.find(activity, card.auctionId);
-            long now = System.currentTimeMillis();
             String label = BinderStore.status(listing, now);
             status.setText(label);
             status.setVisibility(label.isEmpty() ? View.GONE : View.VISIBLE);
-            tile.setAlpha(listing != null && listing.isPending(now) ? 0.55f : 1f);
+            boolean locked = listing != null && listing.pendingTransfer(now);
+            ((ImageView) tile.findViewById(R.id.card_image)).setColorFilter(locked ? gray : null);
+            tile.setAlpha(locked || (listing != null && listing.isPending(now)) ? 0.65f : 1f);
             ((TextView) tile.findViewById(R.id.card_value)).setText(AuctionStore.average(activity, card));
         }
     }

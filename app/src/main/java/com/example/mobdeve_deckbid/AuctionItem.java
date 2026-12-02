@@ -8,7 +8,27 @@ import java.security.MessageDigest;
 public class AuctionItem {
     public String id, name, game, condition, seller, ownerUid, binderId, set, photo, catalogId, notes;
     public long startingBid, currentBid, increment, startsAt, endsAt, autoBidMax;
+    public String salePhase = SaleStore.UNPAID;
+    public long shippedAt;
     public boolean saved;
+
+    public boolean pendingTransfer(long now) {
+        return now >= endsAt && !history.isEmpty() && !SaleStore.COMPLETE.equals(salePhase);
+    }
+
+    public boolean mySale(long now) {
+        return now >= endsAt && !history.isEmpty() && (isOwned() || isLeading());
+    }
+
+    public String saleStatus() {
+        switch (salePhase) {
+            case SaleStore.HELD: return isOwned() ? "Payment held · Prepare shipment" : "Waiting for seller to ship";
+            case SaleStore.SHIPPED: return isOwned() ? "Shipped · Waiting for buyer" : "Enter the package code";
+            case SaleStore.DISPUTED: return "Issue reported · Transfer on hold";
+            case SaleStore.COMPLETE: return isOwned() ? "Payment released · Card transferred" : "Payment released · Card in your Binder";
+            default: return isOwned() ? "Waiting for buyer to pay" : "You won · Pay " + AuctionStore.money(currentBid);
+        }
+    }
     public final ArrayList<Bid> history = new ArrayList<>();
 
     public static class Bid {

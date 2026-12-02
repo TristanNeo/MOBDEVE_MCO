@@ -29,6 +29,13 @@ public class HomeActivity extends Activity {
     private int selectedTab = 0;
     private BinderController binderController;
     private AuctionsController auctionsController;
+    private SaleBanner saleBanner;
+    private boolean resumed;
+
+    void updateSaleBanner(java.util.List<AuctionItem> items) {
+        if (saleBanner != null && selectedTab == 0 && resumed && started && dataReady && AuctionStore.listingsSynced())
+            saleBanner.update(items);
+    }
     private final android.os.Handler clockHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable updateClocks = new Runnable() {
         @Override
@@ -76,6 +83,7 @@ public class HomeActivity extends Activity {
         profileTab = findViewById(R.id.tab_profile);
         logoutButton = findViewById(R.id.logout_button);
 
+        saleBanner = new SaleBanner(this, user.id);
         binderController = new BinderController(this);
         auctionsController = new AuctionsController(this);
         findViewById(R.id.profile_shortcut).setOnClickListener(v -> showTab(4));
@@ -151,6 +159,7 @@ public class HomeActivity extends Activity {
 
     private void showTab(int position) {
         selectedTab = position;
+        if (position != 0 && saleBanner != null) saleBanner.hide();
         findViewById(R.id.profile_content).setVisibility(position == 4 ? View.VISIBLE : View.GONE);
 
         TextView[] tabs = {
@@ -221,6 +230,7 @@ public class HomeActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         if (user == null) return;
         refreshProfile();
         if (binderController != null && selectedTab == 3) binderController.refresh();
@@ -231,6 +241,8 @@ public class HomeActivity extends Activity {
 
     @Override
     protected void onPause() {
+        resumed = false;
+        if (saleBanner != null) saleBanner.hide();
         clockHandler.removeCallbacks(updateClocks);
         super.onPause();
     }

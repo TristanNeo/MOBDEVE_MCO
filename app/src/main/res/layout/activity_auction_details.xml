@@ -230,6 +230,7 @@
         android:layout_marginBottom="6dp" />
             </LinearLayout>
             <LinearLayout
+        android:id="@+id/auction_bid_buttons"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
@@ -279,6 +280,12 @@
         android:textSize="11sp"
         android:textColor="#D4A63A"
         android:layout_marginTop="8dp" />
+            <Button
+                android:id="@+id/open_transaction"
+                style="@style/CardFormPrimary"
+                android:layout_marginTop="8dp"
+                android:text="View transaction"
+                android:visibility="gone" />
             <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

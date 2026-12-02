@@ -107,7 +107,7 @@ public class BinderStore {
         if (listing == null) return "";
         if (listing.isPending(now)) return "Scheduled";
         if (listing.isActive(now)) return "Live Auction";
-        return listing.history.isEmpty() ? "Ended · no bids" : "Sold";
+        return listing.history.isEmpty() ? "Ended · no bids" : "Pending Transaction";
     }
 
     public static void image(Context context, ImageView view, Card card) {
