@@ -22,6 +22,7 @@ import java.util.Locale;
 
 public class AuctionsController {
     private final HomeActivity activity;
+    private final AccountWatchlist watchlist;
     private final EditText search;
     private final Spinner category, condition, price;
     private ArrayList<AuctionItem> auctions;
@@ -29,8 +30,9 @@ public class AuctionsController {
     private int status = 0;
     private final java.util.HashMap<String, Integer> phases = new java.util.HashMap<>();
 
-    public AuctionsController(HomeActivity activity) {
+    public AuctionsController(HomeActivity activity, AccountWatchlist watchlist) {
         this.activity = activity;
+        this.watchlist = watchlist;
         search = activity.findViewById(R.id.auction_search);
         category = activity.findViewById(R.id.auction_category);
         condition = activity.findViewById(R.id.auction_condition);
@@ -217,14 +219,15 @@ public class AuctionsController {
     private void bindCard(View view, AuctionItem a) {
         clocks.add(CardAppearance.bindAuction(activity, view, a));
         ImageButton heart = view.findViewById(R.id.auction_save);
-        heart.setImageResource(a.saved ? R.drawable.auction_heart_saved : R.drawable.auction_heart);
-        heart.setContentDescription(a.saved ? "Remove from watchlist" : "Save to watchlist");
+        boolean saved = watchlist.contains(a.id);
+        heart.setEnabled(watchlist.ready());
+        heart.setImageResource(saved ? R.drawable.auction_heart_saved : R.drawable.auction_heart);
+        heart.setContentDescription(saved ? "Remove from watchlist" : "Save to watchlist");
         heart.setVisibility(a.isOwned() ? View.GONE : View.VISIBLE);
         heart.setOnClickListener(v -> {
             heart.setEnabled(false);
-            AuctionStore.setSaved(a.id, !a.saved).addOnCompleteListener(task -> {
-                if (activity.isFinishing() || activity.isDestroyed()) return;
-                heart.setEnabled(true);
+            watchlist.toggle(a.id).addOnCompleteListener(task -> {
+                if (activity.isFinishing() || activity.isDestroyed() || !watchlist.isCurrentAccount()) return;
                 if (!task.isSuccessful()) Toast.makeText(activity, "Could not save: " + task.getException().getMessage(), Toast.LENGTH_LONG).show();
                 refresh();
             });
@@ -237,11 +240,11 @@ public class AuctionsController {
         ActiveAuctions active = new ActiveAuctions(auctions, now);
         activity.updateSaleBanner(auctions);
         for (AuctionItem a : auctions) {
-            if (a.saved) saved++;
+            if (watchlist.contains(a.id)) saved++;
             if (a.endsAt <= now && a.isLeading()) won++;
         }
         ((TextView) activity.findViewById(R.id.home_binder_stat)).setText(BinderStore.load(activity).size() + "\nCards");
-        ((TextView) activity.findViewById(R.id.home_watch_stat)).setText(saved + "\nSaved");
+        ((TextView) activity.findViewById(R.id.home_watch_stat)).setText((watchlist.ready() ? String.valueOf(saved) : "—") + "\nSaved");
         ((TextView) activity.findViewById(R.id.home_bids_stat)).setText(active.bidding.size() + "\nBidding");
         ((TextView) activity.findViewById(R.id.home_won_stat)).setText(won + "\nWon");
         int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
@@ -273,14 +276,19 @@ public class AuctionsController {
         list.removeAllViews();
         int count = 0;
         for (AuctionItem a : auctions) {
-            if (!a.saved) continue;
+            if (!watchlist.contains(a.id)) continue;
             View row = activity.getLayoutInflater().inflate(R.layout.item_auction_row, list, false);
             bindCard(row, a);
             list.addView(row);
             count++;
         }
-        ((TextView) activity.findViewById(R.id.watchlist_count)).setText(count + " saved auctions");
-        activity.findViewById(R.id.watchlist_empty).setVisibility(count == 0 ? View.VISIBLE : View.GONE);
+        TextView heading = activity.findViewById(R.id.watchlist_count);
+        if (watchlist.ready()) {
+            heading.setText(count + (count == 1 ? " saved auction" : " saved auctions"));
+        } else {
+            heading.setText(watchlist.unavailable() ? "Watchlist unavailable" : "Loading watchlist…");
+        }
+        activity.findViewById(R.id.watchlist_empty).setVisibility(watchlist.ready() && count == 0 ? View.VISIBLE : View.GONE);
     }
 
     private int dp(int value) {

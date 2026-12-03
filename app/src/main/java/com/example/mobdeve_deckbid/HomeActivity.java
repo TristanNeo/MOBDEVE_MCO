@@ -29,6 +29,7 @@ public class HomeActivity extends Activity {
     private int selectedTab = 0;
     private BinderController binderController;
     private AuctionsController auctionsController;
+    private AccountWatchlist watchlist;
     private SaleBanner saleBanner;
     private boolean resumed;
 
@@ -85,7 +86,8 @@ public class HomeActivity extends Activity {
 
         saleBanner = new SaleBanner(this, user.id);
         binderController = new BinderController(this);
-        auctionsController = new AuctionsController(this);
+        watchlist = new AccountWatchlist(user.id);
+        auctionsController = new AuctionsController(this, watchlist);
         findViewById(R.id.profile_shortcut).setOnClickListener(v -> showTab(4));
         findViewById(R.id.home_profile_card).setOnClickListener(v -> showTab(3));
         findViewById(R.id.home_profile_card).setClipToOutline(true);
@@ -121,6 +123,7 @@ public class HomeActivity extends Activity {
 
     private void startListening() {
         if (!started || !dataReady || user == null || !user.id.equals(AccountStore.uid())) return;
+        watchlist.start(auctionsController::refresh);
         if (binderListener == null) binderListener = BinderStore.listen(this, () -> {
             binderController.refresh();
             auctionsController.refresh();
@@ -136,6 +139,7 @@ public class HomeActivity extends Activity {
     @Override
     protected void onStop() {
         started = false;
+        if (watchlist != null) watchlist.stop();
         if (binderListener != null) { binderListener.remove(); binderListener = null; }
         if (auctionListener != null) { auctionListener.remove(); auctionListener = null; }
         super.onStop();

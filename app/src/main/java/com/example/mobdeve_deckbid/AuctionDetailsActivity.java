@@ -21,6 +21,7 @@ import java.util.Locale;
 
 public class AuctionDetailsActivity extends Activity {
     private AuctionItem auction;
+    private AccountWatchlist watchlist;
     private String auctionId;
     private boolean busy;
     private com.google.firebase.firestore.ListenerRegistration listener;
@@ -38,16 +39,19 @@ public class AuctionDetailsActivity extends Activity {
         super.onCreate(state);
         setContentView(R.layout.activity_auction_details);
         auctionId = getIntent().getStringExtra("auction_id");
-        if (AccountStore.uid() == null || auctionId == null) { finish(); return; }
+        String uid = AccountStore.uid();
+        if (uid == null || auctionId == null) { finish(); return; }
+        watchlist = new AccountWatchlist(uid);
+        findViewById(R.id.auction_save).setEnabled(false);
         findViewById(R.id.open_transaction).setOnClickListener(v -> TransactionActivity.open(this, auctionId));
         auction = AuctionStore.find(this, auctionId);
         findViewById(R.id.auction_back).setOnClickListener(v -> finish());
         findViewById(R.id.auction_save).setOnClickListener(v -> {
-            if (auction == null || busy) return;
+            if (auction == null || busy || !watchlist.ready()) return;
             busy = true;
             updateStatus();
-            AuctionStore.setSaved(auctionId, !auction.saved).addOnCompleteListener(task -> {
-                if (isFinishing() || isDestroyed()) return;
+            watchlist.toggle(auctionId).addOnCompleteListener(task -> {
+                if (isFinishing() || isDestroyed() || !watchlist.isCurrentAccount()) return;
                 busy = false;
                 if (!task.isSuccessful()) showError(task.getException());
                 if (auction != null) render();
@@ -63,7 +67,9 @@ public class AuctionDetailsActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
-        if (AccountStore.uid() == null || auctionId == null) return;
+        if (watchlist == null || !watchlist.isCurrentAccount()) return;
+        watchlist.start(this::renderHeart);
+        renderHeart();
         listener = AuctionStore.listen(this, () -> {
             auction = AuctionStore.find(this, auctionId);
             if (auction != null) render();
@@ -72,6 +78,7 @@ public class AuctionDetailsActivity extends Activity {
 
     @Override
     protected void onStop() {
+        if (watchlist != null) watchlist.stop();
         if (listener != null) { listener.remove(); listener = null; }
         super.onStop();
     }
@@ -113,10 +120,7 @@ public class AuctionDetailsActivity extends Activity {
         label(R.id.detail_auction_start, AuctionStore.money(auction.startingBid));
         label(R.id.detail_auction_increment, AuctionStore.money(auction.increment));
         label(R.id.auction_notes, auction.notes.isEmpty() ? "No seller notes." : auction.notes);
-        ImageButton heart = findViewById(R.id.auction_save);
-        heart.setVisibility(auction.isOwned() ? View.GONE : View.VISIBLE);
-        heart.setImageResource(auction.saved ? R.drawable.auction_heart_saved : R.drawable.auction_heart);
-        heart.setContentDescription(auction.saved ? "Remove from watchlist" : "Save to watchlist");
+        renderHeart();
         SimpleDateFormat timestamp = new SimpleDateFormat("MMM d, yyyy · h:mm:ss a", Locale.US);
         TableLayout summary = findViewById(R.id.auction_summary);
         summary.removeAllViews();
@@ -130,6 +134,15 @@ public class AuctionDetailsActivity extends Activity {
             historyRow(history, bid.bidder, AuctionStore.money(bid.amount), timestamp.format(new Date(bid.time)), false);
         }
         updateStatus();
+    }
+
+    private void renderHeart() {
+        ImageButton heart = findViewById(R.id.auction_save);
+        boolean saved = watchlist.contains(auctionId);
+        heart.setVisibility(auction != null && auction.isOwned() ? View.GONE : View.VISIBLE);
+        heart.setEnabled(auction != null && !busy && watchlist.ready());
+        heart.setImageResource(saved ? R.drawable.auction_heart_saved : R.drawable.auction_heart);
+        heart.setContentDescription(saved ? "Remove from watchlist" : "Save to watchlist");
     }
 
     private void updateStatus() {
@@ -154,7 +167,7 @@ public class AuctionDetailsActivity extends Activity {
         bid.setAlpha(bid.isEnabled() ? 1f : 0.5f);
         auto.setEnabled(active && !busy && !auction.isOwned());
         auto.setAlpha(auto.isEnabled() ? 1f : 0.5f);
-        findViewById(R.id.auction_save).setEnabled(!busy);
+        findViewById(R.id.auction_save).setEnabled(!busy && watchlist.ready());
         auto.setText(auction.autoBidMax > 0 ? "Edit Auto-Bid" : "Auto-Bid");
         boolean mySale = auction.mySale(System.currentTimeMillis());
         findViewById(R.id.auction_bid_buttons).setVisibility(mySale ? View.GONE : View.VISIBLE);
