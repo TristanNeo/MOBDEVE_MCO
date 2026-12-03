@@ -16,8 +16,7 @@ public class CreateAuctionActivity extends Activity {
     private Calendar start = Calendar.getInstance();
     private CheckBox immediately;
     private Button date, time, submit;
-    private EditText price, increment, duration, notes;
-    private Spinner unit;
+    private EditText price, increment, days, hours, notes;
     private boolean ready;
 
     @Override protected void onCreate(Bundle state) {
@@ -31,10 +30,9 @@ public class CreateAuctionActivity extends Activity {
         date = findViewById(R.id.create_start_date); time = findViewById(R.id.create_start_time);
         submit = findViewById(R.id.create_auction_submit);
         price = findViewById(R.id.create_starting_bid); increment = findViewById(R.id.create_increment);
-        duration = findViewById(R.id.create_duration); notes = findViewById(R.id.create_notes);
-        unit = findViewById(R.id.create_duration_unit);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, R.layout.binder_spinner_item, new String[]{"Hours", "Days"});
-        adapter.setDropDownViewResource(R.layout.binder_spinner_item); unit.setAdapter(adapter); unit.setSelection(1);
+        days = findViewById(R.id.create_duration_days);
+        hours = findViewById(R.id.create_duration_hours);
+        notes = findViewById(R.id.create_notes);
         if (state != null) immediately.setChecked(state.getBoolean("immediately", true));
         findViewById(R.id.back_button).setOnClickListener(v -> finish());
         immediately.setOnCheckedChangeListener((v, checked) -> updateStart());
@@ -69,20 +67,17 @@ public class CreateAuctionActivity extends Activity {
     }
     private void create() {
         if (!ready) return;
-        long starting, step, length;
+        long starting, step;
         try { starting = Long.parseLong(price.getText().toString().trim()); }
         catch (NumberFormatException e) { price.setError("Enter a starting bid in whole pesos"); return; }
         try { step = Long.parseLong(increment.getText().toString().trim()); }
         catch (NumberFormatException e) { increment.setError("Enter a bid increment in whole pesos"); return; }
-        try { length = Long.parseLong(duration.getText().toString().trim()); }
-        catch (NumberFormatException e) { duration.setError("Enter a whole number"); return; }
-        long maximum = unit.getSelectedItemPosition() == 0 ? 168 : 7;
-        if (length < 1 || length > maximum) { duration.setError("Choose 1–" + maximum + (maximum == 7 ? " days" : " hours")); return; }
+        long milliseconds = readDurationMillis();
+        if (milliseconds == 0) return;
         long begins = immediately.isChecked() ? System.currentTimeMillis() : start.getTimeInMillis();
         if (!immediately.isChecked() && begins <= System.currentTimeMillis()) {
             Toast.makeText(this, "Choose a future start date and time.", Toast.LENGTH_LONG).show(); return;
         }
-        long milliseconds = length * (unit.getSelectedItemPosition() == 0 ? 3600000L : 86400000L);
         submit.setEnabled(false);
         AuctionStore.create(this, cardId, starting, step, begins, milliseconds, notes.getText().toString()).addOnCompleteListener(task -> {
             if (isFinishing() || isDestroyed()) return;
@@ -91,6 +86,35 @@ public class CreateAuctionActivity extends Activity {
             Toast.makeText(this, immediately.isChecked() ? "Auction opened" : "Auction scheduled", Toast.LENGTH_SHORT).show(); finish();
         });
     }
+
+    private long readDurationMillis() {
+        int dayCount = readDurationPart(days);
+        if (dayCount < 0) return 0;
+        int hourCount = readDurationPart(hours);
+        if (hourCount < 0) return 0;
+
+        long total = java.util.concurrent.TimeUnit.HOURS.toMillis(24L * dayCount + hourCount);
+        if (total == 0 || total > AuctionStore.MAX_DURATION) {
+            EditText field = dayCount > 7 ? days : hours;
+            field.setError(total == 0 ? "Enter at least 1 hour" : "Total duration cannot exceed 7 days");
+            field.requestFocus();
+            return 0;
+        }
+        return total;
+    }
+
+    private static int readDurationPart(EditText field) {
+        String value = field.getText().toString().trim();
+        if (value.isEmpty()) return 0;
+        try {
+            int count = Integer.parseInt(value);
+            if (count >= 0) return count;
+        } catch (NumberFormatException ignored) { }
+        field.setError("Enter a whole number of 0 or more");
+        field.requestFocus();
+        return -1;
+    }
+
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putLong("start", start.getTimeInMillis()); state.putBoolean("immediately", immediately.isChecked()); super.onSaveInstanceState(state);
     }
